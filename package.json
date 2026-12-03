@@ -12,6 +12,7 @@
     "db:stop": "npx supabase@3.5.0 stop",
     "db:status": "npx supabase@3.5.0 status",
     "db:reset": "npx supabase@3.5.0 db reset",
+    "setup:env": "node scripts/setup-env.mjs",
     "seed": "node --env-file=.env.local scripts/seed.mjs",
     "test:security": "node --env-file=.env.local scripts/test-security.mjs"
   },

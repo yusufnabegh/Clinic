@@ -40,18 +40,19 @@ npm install
 npm run db:start
 ```
 
-When step 3 finishes it prints some keys. Now create your settings file:
-
 ```bash
-# 4. Copy the example settings file
-cp .env.example .env.local        # Windows PowerShell: copy .env.example .env.local
+# 4. Create your settings file (.env.local) with the database's address and keys
+npm run setup:env
 ```
 
-Open `.env.local` in any text editor and fill in the two empty lines with the
-values printed by step 3 (run `npm run db:status` to see them again):
+<details>
+<summary>Prefer to do step 4 by hand?</summary>
 
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = the **Publishable** key (`sb_publishable_...`)
-- `SUPABASE_SECRET_KEY` = the **Secret** key (`sb_secret_...`)
+Copy `.env.example` to a new file called `.env.local`
+(Command Prompt: `copy .env.example .env.local`, Mac: `cp .env.example .env.local`).
+Run `npm run db:status` and copy its `PUBLISHABLE_KEY` into
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and its `SECRET_KEY` into `SUPABASE_SECRET_KEY`.
+</details>
 
 ```bash
 # 5. Add the demo clinics, staff, patients and appointments
@@ -92,6 +93,7 @@ Things to try:
 | `npm run dev` | Start the website at <http://localhost:3000> (stop it with Ctrl + C) |
 | `npm run db:start` / `npm run db:stop` | Start or stop the local database |
 | `npm run db:reset` | Wipe the local database and rebuild it from `supabase/migrations` (then run `npm run seed` again) |
+| `npm run setup:env` | Write `.env.local` with the local database's keys |
 | `npm run seed` | Add the demo data again (safe to repeat) |
 | `npm run test:security` | Run the 26 security checks against your local database |
 | `npm run lint` / `npm run typecheck` | Check the code for mistakes |
@@ -106,7 +108,7 @@ can read any emails the app would have sent.
 - **`npm run db:start` says it can't connect to Docker**: open Docker Desktop and wait until it says it's running, then try again.
 - **"port is already allocated"**: another copy is running. Run `npm run db:stop`, then `npm run db:start`.
 - **The website says "No clinics yet"**: run `npm run seed`.
-- **"Invalid API key" or sign-in fails**: re-check the two keys in `.env.local` against `npm run db:status`, then restart `npm run dev`.
+- **"Your project's URL and Key are required"**, **"Invalid API key"** or sign-in fails: `.env.local` is missing or out of date. With the database running, run `npm run setup:env`, then stop `npm run dev` (Ctrl + C) and start it again.
 
 ## How it works (in plain words)
 
