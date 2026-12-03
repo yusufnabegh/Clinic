@@ -174,6 +174,41 @@ console.log("Adding a doctor from the Team page");
   await admin.auth.admin.deleteUser(userId);
 }
 
+console.log("New sign-ups wait for the owner");
+{
+  const email = `newperson${Date.now()}@demo.test`;
+  const person = createClient(url, key, { auth: { persistSession: false } });
+  await person.auth.signUp({ email, password: "Password123!", options: { data: { full_name: "New Person" } } });
+  const me = (await person.auth.getUser()).data.user;
+  const myCode = (await rows(person.from("profiles").select("access_code").eq("id", me.id)))[0]?.access_code;
+  expect("every new account gets a personal code", /^[A-Z0-9]{6}$/.test(myCode ?? ""));
+  expect("the old 'join straight away' function is gone",
+    !!(await person.rpc("join_clinic_as_patient", { p_clinic_slug: "demo", p_full_name: "x" })).error);
+  const selfJoin = await person.from("clinic_members").insert({ clinic_id: demo.id, user_id: me.id, role: "patient" });
+  expect("a new account cannot add itself to a clinic", !!selfJoin.error);
+  const req = await person.rpc("request_clinic_access", { p_clinic_slug: "demo", p_full_name: "New Person", p_phone: "0100" });
+  expect("a new account can ask for access", !req.error && req.data === "pending");
+  expect("…but sees no doctors while waiting", (await rows(person.from("doctors").select())).length === 0);
+  expect("…and no free times", (await rows(person.rpc("available_slots", { p_doctor: doctor.id, p_day: nextWorkday() }))).length === 0);
+  const forgedRequest = await person.from("access_requests").update({ status: "approved" }).eq("user_id", me.id).select();
+  expect("…and cannot approve itself", !!forgedRequest.error || (forgedRequest.data ?? []).length === 0);
+  const codeChange = await person.from("profiles").update({ access_code: "AAAAAA" }).eq("id", me.id);
+  expect("…and cannot change its code", !!codeChange.error);
+  const reqRow = (await rows(demoOwner.from("access_requests").select("id, user_id").eq("user_id", me.id)))[0];
+  expect("the owner sees the waiting person", !!reqRow);
+  expect("…with their code", (await rows(demoOwner.from("profiles").select("access_code").eq("id", me.id)))[0]?.access_code === myCode);
+  expect("Sunrise's owner does not see Demo's waiting list", (await rows(sunriseOwner.from("access_requests").select().eq("user_id", me.id))).length === 0);
+  expect("a receptionist cannot approve people",
+    !!(await demoReception.rpc("decide_access_request", { p_request: reqRow.id, p_approve: true, p_role: "patient" })).error);
+  const approve = await demoOwner.rpc("decide_access_request", { p_request: reqRow.id, p_approve: true, p_role: "patient" });
+  expect("the owner can approve them as a patient", !approve.error);
+  expect("…and then they have their own patient record", (await rows(person.from("patients").select())).length === 1);
+  expect("…and can see doctors to book", (await rows(person.from("doctors").select())).length > 0);
+  const twice = await demoOwner.rpc("decide_access_request", { p_request: reqRow.id, p_approve: true, p_role: "owner" });
+  expect("a request can't be approved twice", !!twice.error);
+  await admin.auth.admin.deleteUser(me.id).catch(() => {});
+}
+
 console.log("Medical records");
 const recPatient = demoPatientRec;
 const demoNurse = await as("nurse@demo.test");

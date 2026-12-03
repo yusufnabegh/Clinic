@@ -92,7 +92,8 @@ Things to try:
 - Click **Security** (top right) and turn on **two-factor sign-in** with an authenticator app on your phone. Sign out and in again: you'll be asked for the 6-digit code.
 - With 2FA on as owner, tick **Require two-factor sign-in for all staff** in Settings. Then sign in as the receptionist: you'll be asked to set up 2FA first. Patients are not affected.
 - Sign in as **owner@sunrise.test** and notice you can't see anything from Demo Clinic.
-- Create a brand new account on a clinic's page: you join it as a patient.
+- Create a brand new account on a clinic's page: you get a personal code and a **waiting** screen. Sign in as the owner, open **Team and access**, find the code, pick a role and approve. Refresh the new account's page and it's in.
+- `waiting@demo.test` is a demo account that is already waiting for approval.
 
 ### Everyday commands
 
@@ -104,7 +105,7 @@ Things to try:
 | `npm run db:reset` | Wipe the local database and rebuild it from `supabase/migrations` (then run `npm run seed` again) |
 | `npm run setup:env` | Write `.env.local` with the local database's keys |
 | `npm run seed` | Add the demo data again (safe to repeat) |
-| `npm run test:security` | Run the 83 security checks against your local database |
+| `npm run test:security` | Run the 99 security checks against your local database |
 | `npm run lint` / `npm run typecheck` | Check the code for mistakes |
 
 Supabase also runs a local email inbox at <http://127.0.0.1:54324>, where you
@@ -141,6 +142,19 @@ Every row that belongs to a clinic (doctors, patients, appointments...) has a
 they are a member of that row's clinic with the right role. So even if the
 website had a bug, one clinic still could not read another clinic's data.
 `npm run test:security` proves this with real logins.
+
+### New accounts need the owner's approval
+
+Anyone can create an account, but it can't see anything in a clinic until the
+owner approves it:
+
+1. The person signs up on the clinic's page and gets a **personal code** (like `K7P4QX`). They see a waiting screen with that code.
+2. The owner sees everyone waiting on **Team and access** (the dashboard shows how many), with their name, phone and code. The owner can search by code to make sure it's the right person.
+3. The owner picks a role (patient, doctor, nurse, receptionist, accountant or owner) and approves, or declines.
+
+Approving someone as a patient creates their patient record; approving a doctor
+makes them bookable with default hours. The owner can also add someone directly
+by email on the same page.
 
 ### Roles
 

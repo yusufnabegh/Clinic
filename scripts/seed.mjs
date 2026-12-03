@@ -160,7 +160,14 @@ async function seedClinic({ slug, name, color, domain, doctors, extraPatients })
     check(await db.from("payments").insert({ invoice_id: inv.id, clinic_id: clinic.id, amount: 400, method: "cash", received_by: users.receptionist }), "insert payment");
   }
 
-  console.log(`  ✓ ${name}  (/c/${slug})  logins: ${roles.map((r) => `${r}@${domain}`).join(", ")}`);
+  // Someone who signed up and is waiting for the owner's approval.
+  const waitingId = await ensureUser(`waiting@${domain}`, "Omar Waiting");
+  const isMember = check(await db.from("clinic_members").select("id").eq("clinic_id", clinic.id).eq("user_id", waitingId), "find waiting member").length > 0;
+  if (!isMember) {
+    await upsert("access_requests", [{ clinic_id: clinic.id, user_id: waitingId, full_name: "Omar Waiting", phone: "+20 111 222 3333" }], "clinic_id,user_id");
+  }
+
+  console.log(`  ✓ ${name}  (/c/${slug})  logins: ${roles.map((r) => `${r}@${domain}`).join(", ")}, waiting@${domain} (not approved yet)`);
 }
 
 console.log("Seeding demo data...");

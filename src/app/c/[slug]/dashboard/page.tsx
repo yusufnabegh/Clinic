@@ -142,6 +142,11 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
   const q = (d: string) => `${base}?date=${d}${isDoctor && !mine ? "&view=all" : ""}`;
   const back = q(day);
 
+  // Owners see how many new sign-ups are waiting for them.
+  const { count: waitingCount } = role === "owner"
+    ? await supabase.from("access_requests").select("id", { count: "exact", head: true }).eq("clinic_id", clinic.id).eq("status", "pending")
+    : { count: 0 };
+
   const counts = appts.reduce<Record<string, number>>((acc, a) => ({ ...acc, [a.status]: (acc[a.status] ?? 0) + 1 }), {});
 
   return (
@@ -163,11 +168,17 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
           {canManage && !isDoctor && <Link className="rounded-md bg-brand px-3 py-2 font-medium text-white" href={`/c/${clinic.slug}/book?date=${day}`}>New appointment</Link>}
           <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/patients`}>Patients</Link>
           {BILLING.includes(role) && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/billing`}>Billing</Link>}
-          {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/team`}>Team</Link>}
+          {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/team`}>Team and access</Link>}
           {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/settings`}>Settings</Link>}
           {isDoctor && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/settings/doctors/mine`}>My working hours</Link>}
         </div>
       </div>
+
+      {!!waitingCount && (
+        <Link href={`/c/${clinic.slug}/team#waiting`} className="block rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 hover:bg-amber-100">
+          {waitingCount === 1 ? "1 person is" : `${waitingCount} people are`} waiting for you to approve their account →
+        </Link>
+      )}
 
       {role === "accountant" && (
         <Card title="Day summary">

@@ -46,6 +46,17 @@ export async function signUp(formData: FormData) {
     // Email confirmation is switched on (as it should be in production).
     redirect(`/login?next=${encodeURIComponent(next)}&ok=${encodeURIComponent("Check your email to confirm your account, then sign in.")}`);
   }
+  // Signed up from a clinic's page: ask that clinic for access straight away.
+  // The owner must approve it before the person can see anything.
+  const clinicSlug = next.match(/^\/c\/([a-z0-9-]+)/)?.[1];
+  if (clinicSlug) {
+    await supabase.rpc("request_clinic_access", {
+      p_clinic_slug: clinicSlug,
+      p_full_name: fullName,
+      p_phone: String(formData.get("phone") ?? "").trim(),
+    });
+    redirect(`/c/${clinicSlug}`);
+  }
   redirect(next);
 }
 

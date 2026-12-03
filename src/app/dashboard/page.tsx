@@ -17,7 +17,13 @@ export default async function MyClinics() {
     .eq("user_id", user.id);
   const memberships = (data ?? []) as unknown as { role: Role; clinic: { slug: string; name: string } }[];
 
-  if (memberships.length === 1) redirect(`/c/${memberships[0].clinic.slug}/dashboard`);
+  const [{ data: profile }, { data: requests }] = await Promise.all([
+    supabase.from("profiles").select("access_code").eq("id", user.id).maybeSingle(),
+    supabase.from("access_requests").select("status, clinic:clinics(slug, name)").eq("user_id", user.id).eq("status", "pending"),
+  ]);
+  const pending = (requests ?? []) as unknown as { clinic: { slug: string; name: string } }[];
+
+  if (memberships.length === 1 && !pending.length) redirect(`/c/${memberships[0].clinic.slug}/dashboard`);
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 py-16">
@@ -25,9 +31,18 @@ export default async function MyClinics() {
         <h1 className="text-2xl font-semibold">My clinics</h1>
         <form action={signOut}><Button variant="secondary">Sign out</Button></form>
       </div>
+      <p className="rounded-lg bg-white p-4 text-sm text-slate-600 shadow-sm">
+        Your personal code: <b className="font-mono text-lg tracking-widest text-slate-900">{profile?.access_code}</b>
+        <span className="block">Give it to a clinic so they can find and approve your account.</span>
+      </p>
+      {pending.map((r) => (
+        <p key={r.clinic.slug} className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          Waiting for {r.clinic.name} to approve you.
+        </p>
+      ))}
       {memberships.length === 0 ? (
         <p className="text-slate-600">
-          You are not part of any clinic yet. <Link className="underline" href="/">Choose a clinic</Link> to register as a patient.
+          You are not part of any clinic yet. <Link className="underline" href="/">Choose a clinic</Link> to ask for access.
         </p>
       ) : (
         <ul className="space-y-3">

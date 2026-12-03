@@ -17,15 +17,28 @@ function friendly(message: string) {
   return message;
 }
 
-export async function joinAsPatient(slug: string, formData: FormData) {
+export async function requestAccess(slug: string, formData: FormData) {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("join_clinic_as_patient", {
+  const { error } = await supabase.rpc("request_clinic_access", {
     p_clinic_slug: slug,
     p_full_name: String(formData.get("full_name") ?? ""),
     p_phone: String(formData.get("phone") ?? ""),
   });
   if (error) go(`/c/${slug}`, "error", friendly(error.message));
-  redirect(`/c/${slug}/dashboard`);
+  redirect(`/c/${slug}`);
+}
+
+export async function decideRequest(slug: string, requestId: string, formData: FormData) {
+  const supabase = await createClient();
+  const approve = formData.get("decision") === "approve";
+  const { error } = await supabase.rpc("decide_access_request", {
+    p_request: requestId,
+    p_approve: approve,
+    p_role: approve ? String(formData.get("role") ?? "") : null,
+  });
+  if (error) go(`/c/${slug}/team`, "error", error.message);
+  revalidatePath(`/c/${slug}`, "layout");
+  go(`/c/${slug}/team`, "ok", approve ? "Approved. They can use the system now." : "Request declined.");
 }
 
 export async function bookAppointment(slug: string, formData: FormData) {
