@@ -9,6 +9,8 @@ One installation serves many clinics. Each clinic gets its own branded pages
 | --- | --- |
 | ![Patient](docs/screenshots/patient.png) | ![Reception](docs/screenshots/reception.png) |
 
+![Owner settings](docs/screenshots/settings.png)
+
 ## What's inside
 
 | Part | What it is | Where |
@@ -83,6 +85,9 @@ Things to try:
 - Sign in as the **receptionist**, book for a walk-in patient, then check them in.
 - Sign in as the **doctor** to see "My schedule", or switch to the whole clinic.
 - Sign in as the **owner** and open **Team** to give someone a role.
+- As the **owner**, open **Settings**: change the clinic's name, colour and logo, add a doctor, or change a doctor's working hours.
+- Click **Security** (top right) and turn on **two-factor sign-in** with an authenticator app on your phone. Sign out and in again: you'll be asked for the 6-digit code.
+- With 2FA on as owner, tick **Require two-factor sign-in for all staff** in Settings. Then sign in as the receptionist: you'll be asked to set up 2FA first. Patients are not affected.
 - Sign in as **owner@sunrise.test** and notice you can't see anything from Demo Clinic.
 - Create a brand new account on a clinic's page: you join it as a patient.
 
@@ -92,14 +97,26 @@ Things to try:
 | --- | --- |
 | `npm run dev` | Start the website at <http://localhost:3000> (stop it with Ctrl + C) |
 | `npm run db:start` / `npm run db:stop` | Start or stop the local database |
+| `npm run db:migrate` | Apply new database changes (after pulling new code) without wiping your data |
 | `npm run db:reset` | Wipe the local database and rebuild it from `supabase/migrations` (then run `npm run seed` again) |
 | `npm run setup:env` | Write `.env.local` with the local database's keys |
 | `npm run seed` | Add the demo data again (safe to repeat) |
-| `npm run test:security` | Run the 26 security checks against your local database |
+| `npm run test:security` | Run the 44 security checks against your local database |
 | `npm run lint` / `npm run typecheck` | Check the code for mistakes |
 
 Supabase also runs a local email inbox at <http://127.0.0.1:54324>, where you
 can read any emails the app would have sent.
+
+### Getting new versions of the code
+
+After you pull new code in GitHub Desktop, run:
+
+```bash
+npm install          # in case new building blocks were added
+npm run db:stop      # restart the database so new settings take effect
+npm run db:start
+npm run db:migrate   # apply new database changes, keeping your data
+```
 
 ### If something goes wrong
 
@@ -145,10 +162,29 @@ impossible, even if two people click at the same moment.
 
 ### Customizing a clinic
 
-Each clinic row has two settings fields, so no code changes are needed per clinic:
+The owner changes these on the **Settings** page; no code changes are needed per clinic.
+They are stored in two fields on the clinic's row:
 
 - `branding`: `{ "primary_color": "#0f766e", "logo_url": "https://..." }`
-- `settings`: `{ "timezone": "Africa/Cairo" }`
+- `settings`: `{ "timezone": "Africa/Cairo", "require_staff_2fa": false }`
+
+Each doctor's visit length and weekly hours are set on the doctor's page under
+Settings. Doctors can also change their own hours (**My working hours**).
+
+### Two-factor sign-in (2FA)
+
+Anyone can turn on 2FA from **Security**: signing in then needs the password
+**and** a 6-digit code from an authenticator app (Google Authenticator,
+Microsoft Authenticator, Authy). The owner can also require it for all staff
+in **Settings**.
+
+This is enforced by the database itself, not only by the pages: a session that
+hasn't entered the code yet can't read or change any clinic data, even through
+the API. Details are in `supabase/migrations/20261203120000_two_factor.sql`.
+
+If someone loses their phone, remove their authenticator in the Supabase
+dashboard (Authentication → Users → the user → remove MFA factor), and they
+can set it up again.
 
 ### Audit log
 
@@ -169,6 +205,9 @@ src/
       dashboard/             Role-based home (patient or staff view)
       book/                  Booking flow
       team/                  Owner: team and roles
+      settings/              Owner: branding, rules, doctors and working hours
+    mfa/                     Enter your 6-digit code when signing in
+    account/security/        Turn two-factor sign-in on or off
       actions.ts             Server Actions (booking, status changes, team)
   lib/                       Supabase client, clinic/role helpers, time zone helpers
   proxy.ts                   Keeps the sign-in session fresh on every request
@@ -197,8 +236,7 @@ To put the database on a hosted Supabase project: create the project at
 
 This is the foundation. Planned next steps:
 
-- Two-factor sign-in (Supabase MFA) for staff, required for owners and doctors
-- Owner settings page for branding, working hours and doctors
+- Logo upload (instead of a link)
 - Patient records and visit notes (extra protection for medical data)
 - Billing and payments for the accountant role
 - SMS/WhatsApp appointment reminders

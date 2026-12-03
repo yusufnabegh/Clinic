@@ -22,6 +22,9 @@ export async function signIn(formData: FormData) {
       ? "Wrong email or password."
       : `Could not sign in: ${error.message}. Is the database running (npm run db:start)?`);
   }
+  // Two-factor sign-in is on for this account: ask for the 6-digit code next.
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.currentLevel === "aal1" && aal.nextLevel === "aal2") redirect(`/mfa?next=${encodeURIComponent(next)}`);
   redirect(next);
 }
 

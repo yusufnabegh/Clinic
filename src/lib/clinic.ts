@@ -9,7 +9,7 @@ export type Clinic = {
   slug: string;
   name: string;
   branding: { primary_color?: string; logo_url?: string };
-  settings: { timezone?: string };
+  settings: { timezone?: string; require_staff_2fa?: boolean };
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -60,3 +60,15 @@ export function brandColor(clinic: Clinic) {
 export function clinicTimeZone(clinic: Clinic) {
   return clinic.settings?.timezone || "Africa/Cairo";
 }
+
+/** "aal2" when this session signed in with a 2FA code, otherwise "aal1". */
+export const getAal = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  return data?.currentLevel ?? "aal1";
+});
+
+export const TIME_ZONES = [
+  "Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Asia/Kuwait", "Asia/Qatar", "Asia/Amman",
+  "Africa/Casablanca", "Europe/Istanbul", "Europe/London", "UTC",
+];

@@ -2,6 +2,7 @@
 // each role sees only what it should, and clinics never see each other's data.
 //
 // Run with:  npm run test:security   (after `npm run seed`)
+import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -102,6 +103,70 @@ const promote = await demoReception.from("clinic_members").update({ role: "owner
 expect("a receptionist cannot change anyone's role", (promote.data ?? []).length === 0);
 expect("the owner can read the audit log", (await rows(demoOwner.from("audit_log").select().limit(5))).length > 0);
 expect("a receptionist cannot read the audit log", (await rows(demoReception.from("audit_log").select().limit(5))).length === 0);
+
+console.log("Settings and working hours");
+const slugChange = await demoOwner.from("clinics").update({ slug: "stolen" }).eq("id", demo.id);
+expect("the owner cannot change the clinic's web address", !!slugChange.error);
+const rename = await demoReception.from("clinics").update({ name: "Hacked" }).eq("id", demo.id).select();
+expect("a receptionist cannot rename the clinic", !!rename.error || (rename.data ?? []).length === 0);
+const badColor = await demoOwner.from("clinics").update({ branding: { primary_color: "red;}" } }).eq("id", demo.id);
+expect("a broken colour value is refused", !!badColor.error);
+const demoDoctor = await as("doctor@demo.test");
+const myDoc = (await rows(demoDoctor.from("doctors").select().eq("clinic_id", demo.id).not("user_id", "is", null)))[0];
+const otherDoc = (await rows(demoDoctor.from("doctors").select().eq("clinic_id", demo.id).is("user_id", null)))[0];
+const myHours = await rows(demoDoctor.from("doctor_availability").select("weekday, start_time, end_time").eq("doctor_id", myDoc.id));
+const hoursJson = myHours.map((h) => ({ weekday: h.weekday, start: h.start_time, end: h.end_time }));
+expect("a doctor can set their own hours", !(await demoDoctor.rpc("set_doctor_hours", { p_doctor: myDoc.id, p_hours: hoursJson })).error);
+expect("a doctor cannot set another doctor's hours",
+  !!(await demoDoctor.rpc("set_doctor_hours", { p_doctor: otherDoc.id, p_hours: [{ weekday: 1, start: "01:00", end: "02:00" }] })).error);
+expect("a receptionist cannot set a doctor's hours",
+  !!(await demoReception.rpc("set_doctor_hours", { p_doctor: myDoc.id, p_hours: [] })).error);
+expect("the doctor's hours are unchanged after the refused attempts",
+  (await rows(demoOwner.from("doctor_availability").select().eq("doctor_id", myDoc.id))).length === myHours.length &&
+  (await rows(demoOwner.from("doctor_availability").select().eq("doctor_id", otherDoc.id))).length === 5);
+
+console.log("Two-factor sign-in");
+const secretKey = process.env.SUPABASE_SECRET_KEY;
+const admin = createClient(url, secretKey, { auth: { persistSession: false } });
+const nurse = await as("nurse@demo.test");
+// Set up 2FA for the nurse, as the app does.
+const { data: oldFactors } = await nurse.auth.mfa.listFactors();
+for (const f of oldFactors?.all ?? []) await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: f.user_id ?? (await nurse.auth.getUser()).data.user.id });
+const enrolled = await nurse.auth.mfa.enroll({ factorType: "totp", friendlyName: "test" });
+const verified = await nurse.auth.mfa.challengeAndVerify({ factorId: enrolled.data.id, code: totp(enrolled.data.totp.secret) });
+expect("a user can turn on two-factor sign-in", !verified.error);
+expect("…and then sees clinic data", (await rows(nurse.from("patients").select())).length > 0);
+const nursePasswordOnly = await as("nurse@demo.test");
+expect("with 2FA on, a password-only sign-in sees no patients", (await rows(nursePasswordOnly.from("patients").select())).length === 0);
+expect("…and no appointments", (await rows(nursePasswordOnly.from("appointments").select())).length === 0);
+expect("…and cannot book",
+  !!(await nursePasswordOnly.rpc("book_appointment", { p_doctor: doctor.id, p_patient: otherPatient.id, p_starts_at: slots[3].starts_at })).error);
+await nursePasswordOnly.auth.mfa.challengeAndVerify({ factorId: enrolled.data.id, code: totp(enrolled.data.totp.secret) });
+expect("after entering the code, the same session sees patients again", (await rows(nursePasswordOnly.from("patients").select())).length > 0);
+
+const requireOn = await demoOwner.from("clinics").update({ settings: { ...demo.settings, require_staff_2fa: true } }).eq("id", demo.id);
+expect("an owner without 2FA cannot switch on 'require 2FA for staff'", !!requireOn.error);
+await admin.from("clinics").update({ settings: { ...demo.settings, require_staff_2fa: true } }).eq("id", demo.id);
+const accountant2 = await as("accountant@demo.test");
+expect("when the clinic requires 2FA, staff without it see nothing", (await rows(accountant2.from("appointments").select())).length === 0);
+expect("…but patients are not affected", (await rows(demoPatient.from("appointments").select())).length > 0);
+expect("…and staff who used their code still work", (await rows(nurse.from("patients").select())).length > 0);
+await admin.from("clinics").update({ settings: demo.settings }).eq("id", demo.id);
+const unenroll = await nurse.auth.mfa.unenroll({ factorId: enrolled.data.id });
+expect("a user can turn 2FA off again (from a session that used the code)", !unenroll.error);
+
+// The 6-digit code an authenticator app would show right now.
+function totp(base32) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const ch of base32.replace(/=+$/, "").toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = createHmac("sha1", key).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
 
 function nextWorkday() {
   const d = new Date();
