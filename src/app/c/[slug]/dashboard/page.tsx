@@ -123,6 +123,8 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
           )}
           {canManage && <Link className="rounded-md bg-brand px-3 py-2 font-medium text-white" href={`/c/${clinic.slug}/book?date=${day}`}>New appointment</Link>}
           {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/team`}>Team</Link>}
+          {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/settings`}>Settings</Link>}
+          {isDoctor && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/settings/doctors/mine`}>My working hours</Link>}
         </div>
       </div>
 

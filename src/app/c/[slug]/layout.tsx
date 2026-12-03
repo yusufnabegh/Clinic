@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { CSSProperties } from "react";
-import { brandColor, getClinic, getRole, getUser, ROLE_LABELS } from "@/lib/clinic";
+import { brandColor, getAal, getClinic, getRole, getUser, ROLE_LABELS } from "@/lib/clinic";
 import { signOut } from "@/app/auth-actions";
 
 // Every page under /c/<clinic> gets that clinic's name and colour.
@@ -8,6 +9,12 @@ export default async function ClinicLayout({ children, params }: LayoutProps<"/c
   const { slug } = await params;
   const clinic = await getClinic(slug);
   const [user, role] = await Promise.all([getUser(), getRole(clinic.id)]);
+
+  // If the owner requires two-factor sign-in for staff, staff without it are
+  // sent to set it up. (The database blocks their data access either way.)
+  if (role && role !== "patient" && clinic.settings?.require_staff_2fa && (await getAal()) !== "aal2") {
+    redirect(`/account/security?clinic=${slug}&required=1`);
+  }
 
   return (
     <div className="flex flex-1 flex-col" style={{ "--brand": brandColor(clinic) } as CSSProperties}>
@@ -26,6 +33,7 @@ export default async function ClinicLayout({ children, params }: LayoutProps<"/c
                 {user.email}
                 {role && ` · ${ROLE_LABELS[role]}`}
               </span>
+              <Link href={`/account/security?clinic=${slug}`} className="rounded-md border border-white/40 px-3 py-1 hover:bg-white/10">Security</Link>
               <form action={signOut}>
                 <button className="rounded-md border border-white/40 px-3 py-1 hover:bg-white/10">Sign out</button>
               </form>

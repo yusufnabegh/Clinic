@@ -24,7 +24,24 @@ export async function proxy(request: NextRequest) {
   );
 
   // Refreshes the session if it has expired. Do not remove.
-  await supabase.auth.getUser();
+  const { data } = await supabase.auth.getUser();
+
+  // Two-factor sign-in: someone who has an authenticator app set up but has
+  // only typed their password so far is sent to enter their 6-digit code.
+  // (The database enforces this too, so this is for a friendly experience.)
+  const path = request.nextUrl.pathname;
+  const open = path === "/" || path === "/mfa" || path === "/login" || path === "/signup";
+  if (data.user && !open) {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.currentLevel === "aal1" && aal.nextLevel === "aal2") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/mfa";
+      url.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+      const redirect = NextResponse.redirect(url);
+      response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+      return redirect;
+    }
+  }
   return response;
 }
 
