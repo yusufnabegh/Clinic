@@ -108,6 +108,7 @@ can read any emails the app would have sent.
 - **`npm run db:start` says it can't connect to Docker**: open Docker Desktop and wait until it says it's running, then try again.
 - **"port is already allocated"**: another copy is running. Run `npm run db:stop`, then `npm run db:start`.
 - **The website says "No clinics yet"**: run `npm run seed`.
+- **"Wrong email or password" with a demo login**: run `npm run seed` (it creates the demo accounts; it should list both clinics and end with "Done"). The password is `Password123!`, with a capital P and an exclamation mark.
 - **"Your project's URL and Key are required"**, **"Invalid API key"** or sign-in fails: `.env.local` is missing or out of date. With the database running, run `npm run setup:env`, then stop `npm run dev` (Ctrl + C) and start it again.
 
 ## How it works (in plain words)

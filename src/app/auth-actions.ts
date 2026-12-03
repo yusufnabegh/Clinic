@@ -15,7 +15,13 @@ export async function signIn(formData: FormData) {
     email: String(formData.get("email") ?? "").trim(),
     password: String(formData.get("password") ?? ""),
   });
-  if (error) back("/login", next, "Wrong email or password.");
+  if (error) {
+    // Only say "wrong password" when that is really the problem, so other
+    // issues (database not running, wrong keys) are visible.
+    back("/login", next, error.code === "invalid_credentials"
+      ? "Wrong email or password."
+      : `Could not sign in: ${error.message}. Is the database running (npm run db:start)?`);
+  }
   redirect(next);
 }
 
