@@ -102,6 +102,7 @@ can read any emails the app would have sent.
 ### If something goes wrong
 
 - **`'next' is not recognized`**: `npm install` didn't finish. Delete the `node_modules` folder, run `npm install` again, and check that its last lines say `found 0 vulnerabilities` (one "deprecated" warning about eslint is fine).
+- **`next-swc...node is not a valid Win32 application`** (Windows): the website's compiler file is damaged or doesn't match your Node.js. Run `node -p "process.arch"`. If it prints `ia32`, uninstall Node.js and install the **64-bit** version from <https://nodejs.org>. If it prints `x64` or `arm64`, delete the `node_modules` folder and run `npm install` again (the file is about 115 MB, so a slow or interrupted download, or antivirus software, can damage it).
 - **`npm run db:start` says it can't connect to Docker**: open Docker Desktop and wait until it says it's running, then try again.
 - **"port is already allocated"**: another copy is running. Run `npm run db:stop`, then `npm run db:start`.
 - **The website says "No clinics yet"**: run `npm run seed`.
