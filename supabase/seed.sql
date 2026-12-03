@@ -1,0 +1,2 @@
+-- Demo data is created by `npm run seed` (scripts/seed.mjs) instead of SQL,
+-- because creating login accounts is easier and safer through Supabase's API.
