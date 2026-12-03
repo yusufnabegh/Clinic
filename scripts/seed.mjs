@@ -50,7 +50,7 @@ async function upsert(table, rows, onConflict) {
 async function seedClinic({ slug, name, color, domain, doctors, extraPatients }) {
   const [clinic] = await upsert(
     "clinics",
-    [{ slug, name, branding: { primary_color: color }, settings: { timezone: "Africa/Cairo" } }],
+    [{ slug, name, branding: { primary_color: color }, settings: { timezone: "Africa/Cairo", currency: "EGP" } }],
     "slug",
   );
 
@@ -125,6 +125,41 @@ async function seedClinic({ slug, name, color, domain, doctors, extraPatients })
       "insert appointment",
     );
   }
+  // Price list.
+  const existingServices = check(await db.from("services").select("name").eq("clinic_id", clinic.id), "find services").map((x) => x.name);
+  const prices = [["Consultation", 400], ["Follow-up visit", 200], ["Blood test", 250], ["Dressing", 100]];
+  const newServices = prices.filter(([n]) => !existingServices.includes(n));
+  if (newServices.length) {
+    check(await db.from("services").insert(newServices.map(([n, price]) => ({ clinic_id: clinic.id, name: n, price }))), "insert services");
+  }
+
+  // A medical record for the patient with a login: history, one past visit, a prescription.
+  const hasNotes = check(await db.from("visit_notes").select("id").eq("patient_id", me.id).limit(1), "find notes").length > 0;
+  if (!hasNotes) {
+    check(await db.from("medical_histories").upsert({
+      patient_id: me.id, clinic_id: clinic.id, allergies: "Penicillin", chronic_conditions: "Mild asthma",
+      current_medications: "Salbutamol inhaler when needed",
+    }), "insert history");
+    const [note] = check(await db.from("visit_notes").insert({
+      clinic_id: clinic.id, patient_id: me.id, author_id: users.doctor,
+      complaint: "Sore throat and fever for 2 days", findings: "Temperature 38.2 °C, red throat",
+      diagnosis: "Viral pharyngitis", plan: "Rest, fluids, paracetamol. Come back if not better in 5 days.",
+    }).select(), "insert note");
+    check(await db.from("prescriptions").insert({
+      clinic_id: clinic.id, patient_id: me.id, visit_note_id: note.id, prescribed_by: users.doctor,
+      medication: "Paracetamol", dosage: "500 mg", frequency: "Every 6 hours if needed", duration: "5 days", instructions: "After meals",
+    }), "insert prescription");
+
+    // An issued invoice for that visit, half paid.
+    const [inv] = check(await db.from("invoices").insert({ clinic_id: clinic.id, patient_id: me.id, created_by: users.accountant }).select(), "insert invoice");
+    check(await db.from("invoice_items").insert([
+      { invoice_id: inv.id, clinic_id: clinic.id, description: "Consultation", quantity: 1, unit_price: 400 },
+      { invoice_id: inv.id, clinic_id: clinic.id, description: "Blood test", quantity: 1, unit_price: 250 },
+    ]), "insert items");
+    check(await db.from("invoices").update({ status: "issued" }).eq("id", inv.id), "issue invoice");
+    check(await db.from("payments").insert({ invoice_id: inv.id, clinic_id: clinic.id, amount: 400, method: "cash", received_by: users.receptionist }), "insert payment");
+  }
+
   console.log(`  ✓ ${name}  (/c/${slug})  logins: ${roles.map((r) => `${r}@${domain}`).join(", ")}`);
 }
 

@@ -19,9 +19,18 @@ export default async function BookPage({ params, searchParams }: PageProps<"/c/[
   const tz = clinicTimeZone(clinic);
   const today = todayIn(tz);
   const day = isValidDay(sp.date) && sp.date >= today ? sp.date : today;
-  const doctorId = typeof sp.doctor === "string" ? sp.doctor : "";
+  const patientParam = typeof sp.patient === "string" ? sp.patient : "";
 
   const supabase = await createClient();
+  // Doctors don't run the front desk: they only book follow-ups for a patient
+  // they are seeing (opened from that patient's page), with themself.
+  let myDoctorId = "";
+  if (role === "doctor") {
+    const { data: me } = await supabase.from("doctors").select("id").eq("clinic_id", clinic.id).eq("user_id", (await getUser())!.id).maybeSingle();
+    myDoctorId = me?.id ?? "";
+    if (!patientParam) redirect(`/c/${slug}/patients?ok=${encodeURIComponent("To book a follow-up, open the patient and click Book follow-up.")}`);
+  }
+  const doctorId = typeof sp.doctor === "string" ? sp.doctor : myDoctorId;
   const { data: doctors } = await supabase.from("doctors").select("id, display_name, specialty").eq("clinic_id", clinic.id).eq("active", true).order("display_name");
   const doctor = doctors?.find((d) => d.id === doctorId);
 
@@ -46,6 +55,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/c/[
 
       <Card title="1. Doctor and day">
         <form className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          {patientParam && <input type="hidden" name="patient" value={patientParam} />}
           <Field label="Doctor">
             <select name="doctor" defaultValue={doctorId} required className={inputClass}>
               <option value="" disabled>Choose a doctor</option>
@@ -82,7 +92,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/c/[
               {isStaff && (
                 <div className="space-y-3 rounded-lg bg-slate-50 p-4">
                   <Field label="Patient">
-                    <select name="patient_id" defaultValue="" className={inputClass}>
+                    <select name="patient_id" defaultValue={patientParam} className={inputClass}>
                       <option value="">Choose an existing patient</option>
                       {patients.map((p) => (
                         <option key={p.id} value={p.id}>{p.full_name}{p.phone && ` · ${p.phone}`}</option>

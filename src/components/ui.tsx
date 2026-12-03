@@ -60,3 +60,9 @@ export function StatusBadge({ status }: { status: string }) {
     </span>
   );
 }
+
+export function InvoiceState({ status, total, paid }: { status: string; total: number; paid: number }) {
+  const label = status === "draft" ? "draft" : status === "void" ? "void" : Number(paid) >= Number(total) ? "paid" : Number(paid) > 0 ? "part paid" : "unpaid";
+  const color = { draft: "text-slate-500", void: "text-slate-400 line-through", paid: "text-emerald-700", "part paid": "text-amber-700", unpaid: "text-red-700" }[label];
+  return <span className={`font-medium ${color}`}>{label}</span>;
+}

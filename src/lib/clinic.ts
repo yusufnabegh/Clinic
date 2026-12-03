@@ -9,7 +9,7 @@ export type Clinic = {
   slug: string;
   name: string;
   branding: { primary_color?: string; logo_url?: string };
-  settings: { timezone?: string; require_staff_2fa?: boolean };
+  settings: { timezone?: string; require_staff_2fa?: boolean; currency?: string };
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -72,3 +72,22 @@ export const TIME_ZONES = [
   "Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Asia/Kuwait", "Asia/Qatar", "Asia/Amman",
   "Africa/Casablanca", "Europe/Istanbul", "Europe/London", "UTC",
 ];
+
+/** Roles that can read and write medical records. */
+export const CLINICAL: Role[] = ["owner", "doctor", "nurse"];
+/** Roles that can write prescriptions. */
+export const PRESCRIBERS: Role[] = ["owner", "doctor"];
+/** Roles that handle invoices and payments. */
+export const BILLING: Role[] = ["owner", "accountant", "receptionist"];
+/** Roles that manage the price list. */
+export const PRICE_LIST: Role[] = ["owner", "accountant"];
+
+export const CURRENCIES = ["EGP", "SAR", "AED", "KWD", "QAR", "JOD", "MAD", "TRY", "USD", "EUR", "GBP"];
+
+export function clinicCurrency(clinic: Clinic) {
+  return clinic.settings?.currency && CURRENCIES.includes(clinic.settings.currency) ? clinic.settings.currency : "EGP";
+}
+
+export function formatMoney(amount: number | string, currency: string) {
+  return new Intl.NumberFormat("en-EG", { style: "currency", currency, minimumFractionDigits: 2 }).format(Number(amount));
+}

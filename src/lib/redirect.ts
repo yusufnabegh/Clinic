@@ -3,3 +3,10 @@ export function safeNext(value: FormDataEntryValue | string | null | undefined, 
   const s = typeof value === "string" ? value : "";
   return s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\") ? s : fallback;
 }
+
+/** Adds ?ok=... or ?error=... to a path, keeping any #section at the end. */
+export function withMessage(path: string, kind: "ok" | "error", message: string) {
+  const [base, hash] = path.split("#");
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}${kind}=${encodeURIComponent(message)}${hash ? `#${hash}` : ""}`;
+}

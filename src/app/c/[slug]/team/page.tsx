@@ -43,7 +43,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<"/c/[
         </ul>
       </Card>
       <Card title="Add a team member">
-        <p className="mb-4 text-sm text-slate-600">The person must first create an account. Then enter their email here and choose their role.</p>
+        <p className="mb-4 text-sm text-slate-600">The person must first create an account. Then enter their email here and choose their role. A new Doctor can be booked straight away, with hours of Sunday to Thursday, 9:00 to 17:00, which you can change.</p>
         <form action={addMember.bind(null, slug)} className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
           <Field label="Email"><input name="email" type="email" required className={inputClass} /></Field>
           <Field label="Role">
