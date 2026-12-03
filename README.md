@@ -101,6 +101,7 @@ can read any emails the app would have sent.
 
 ### If something goes wrong
 
+- **`'next' is not recognized`**: `npm install` didn't finish. Delete the `node_modules` folder, run `npm install` again, and check that its last lines say `found 0 vulnerabilities` (one "deprecated" warning about eslint is fine).
 - **`npm run db:start` says it can't connect to Docker**: open Docker Desktop and wait until it says it's running, then try again.
 - **"port is already allocated"**: another copy is running. Run `npm run db:stop`, then `npm run db:start`.
 - **The website says "No clinics yet"**: run `npm run seed`.
