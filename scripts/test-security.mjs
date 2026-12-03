@@ -125,9 +125,8 @@ expect("the doctor's hours are unchanged after the refused attempts",
   (await rows(demoOwner.from("doctor_availability").select().eq("doctor_id", myDoc.id))).length === myHours.length &&
   (await rows(demoOwner.from("doctor_availability").select().eq("doctor_id", otherDoc.id))).length === 5);
 
+const admin = createClient(url, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 console.log("Two-factor sign-in");
-const secretKey = process.env.SUPABASE_SECRET_KEY;
-const admin = createClient(url, secretKey, { auth: { persistSession: false } });
 const nurse = await as("nurse@demo.test");
 // Set up 2FA for the nurse, as the app does.
 const { data: oldFactors } = await nurse.auth.mfa.listFactors();
@@ -154,6 +153,26 @@ expect("…and staff who used their code still work", (await rows(nurse.from("pa
 await admin.from("clinics").update({ settings: demo.settings }).eq("id", demo.id);
 const unenroll = await nurse.auth.mfa.unenroll({ factorId: enrolled.data.id });
 expect("a user can turn 2FA off again (from a session that used the code)", !unenroll.error);
+
+console.log("Adding a doctor from the Team page");
+{
+  const email = `newdoc${Date.now()}@demo.test`;
+  const fresh = createClient(url, key, { auth: { persistSession: false } });
+  await fresh.auth.signUp({ email, password: "Password123!", options: { data: { full_name: "Sara Ali" } } });
+  const added = await demoOwner.rpc("add_clinic_member", { p_clinic: demo.id, p_email: email, p_role: "doctor" });
+  expect("making someone a Doctor creates their doctor profile", !added.error && !!added.data);
+  const newDoc = (await rows(demoPatient.from("doctors").select("id, display_name").eq("id", added.data)))[0];
+  expect("…named after them and visible to patients for booking", newDoc?.display_name === "Dr. Sara Ali");
+  expect("…with default working hours, so there are free times",
+    (await rows(demoPatient.rpc("available_slots", { p_doctor: added.data, p_day: nextWorkday() }))).length > 0);
+  const again = await demoOwner.rpc("add_clinic_member", { p_clinic: demo.id, p_email: email, p_role: "doctor" });
+  expect("adding them again doesn't create a second profile", again.data === added.data);
+  const notOwner = await demoReception.rpc("add_clinic_member", { p_clinic: demo.id, p_email: email, p_role: "owner" });
+  expect("a receptionist cannot add team members", !!notOwner.error);
+  const userId = (await admin.from("doctors").select("user_id").eq("id", added.data).single()).data.user_id;
+  await admin.from("doctors").delete().eq("id", added.data);
+  await admin.auth.admin.deleteUser(userId);
+}
 
 console.log("Medical records");
 const recPatient = demoPatientRec;

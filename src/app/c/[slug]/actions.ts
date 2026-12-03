@@ -90,11 +90,16 @@ export async function setStatus(slug: string, formData: FormData) {
 export async function addMember(slug: string, formData: FormData) {
   const supabase = await createClient();
   const { data: clinic } = await supabase.from("clinics").select("id").eq("slug", slug).single();
-  const { error } = await supabase.rpc("add_clinic_member", {
+  const { data: doctorId, error } = await supabase.rpc("add_clinic_member", {
     p_clinic: clinic?.id,
     p_email: String(formData.get("email") ?? ""),
     p_role: String(formData.get("role") ?? ""),
   });
   if (error) go(`/c/${slug}/team`, "error", error.message);
+  if (doctorId) {
+    // New doctors get default hours (Sun-Thu 9:00-17:00); show them so the owner can adjust.
+    go(`/c/${slug}/settings/doctors/${doctorId}`, "ok",
+      "Doctor added. Patients can book them now. They start with Sunday to Thursday, 9:00 to 17:00: change the hours below if needed.");
+  }
   go(`/c/${slug}/team`, "ok", "Team member added.");
 }

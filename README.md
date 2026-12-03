@@ -104,7 +104,7 @@ Things to try:
 | `npm run db:reset` | Wipe the local database and rebuild it from `supabase/migrations` (then run `npm run seed` again) |
 | `npm run setup:env` | Write `.env.local` with the local database's keys |
 | `npm run seed` | Add the demo data again (safe to repeat) |
-| `npm run test:security` | Run the 78 security checks against your local database |
+| `npm run test:security` | Run the 83 security checks against your local database |
 | `npm run lint` / `npm run typecheck` | Check the code for mistakes |
 
 Supabase also runs a local email inbox at <http://127.0.0.1:54324>, where you
@@ -172,7 +172,9 @@ They are stored in two fields on the clinic's row:
 - `branding`: `{ "primary_color": "#0f766e", "logo_url": "https://..." }`
 - `settings`: `{ "timezone": "Africa/Cairo", "require_staff_2fa": false }`
 
-Each doctor's visit length and weekly hours are set on the doctor's page under
+When the owner gives someone the **Doctor** role on the Team page, they get a doctor
+profile straight away, with hours of Sunday to Thursday, 9:00 to 17:00, so patients can book them.
+Each doctor's visit length and weekly hours can be changed on the doctor's page under
 Settings. Doctors can also change their own hours (**My working hours**).
 
 ### Two-factor sign-in (2FA)
