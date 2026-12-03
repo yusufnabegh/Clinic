@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { brandColor, clinicTimeZone, getAal, getClinic, getRole, TIME_ZONES } from "@/lib/clinic";
+import { brandColor, clinicCurrency, clinicTimeZone, CURRENCIES, getAal, getClinic, getRole, TIME_ZONES } from "@/lib/clinic";
 import { createClient } from "@/lib/supabase/server";
 import { Button, Card, Field, Notice, inputClass } from "@/components/ui";
 import { addDoctor, saveClinic } from "./actions";
@@ -48,6 +48,11 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           <Field label="Time zone">
             <select name="timezone" defaultValue={tz} className={inputClass}>
               {(TIME_ZONES.includes(tz) ? TIME_ZONES : [tz, ...TIME_ZONES]).map((z) => <option key={z} value={z}>{z.replace("_", " ")}</option>)}
+            </select>
+          </Field>
+          <Field label="Currency for invoices">
+            <select name="currency" defaultValue={clinicCurrency(clinic)} className={inputClass}>
+              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
           <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 text-sm">

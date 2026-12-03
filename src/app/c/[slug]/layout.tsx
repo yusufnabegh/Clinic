@@ -18,7 +18,7 @@ export default async function ClinicLayout({ children, params }: LayoutProps<"/c
 
   return (
     <div className="flex flex-1 flex-col" style={{ "--brand": brandColor(clinic) } as CSSProperties}>
-      <header className="bg-brand text-white">
+      <header className="bg-brand text-white print:hidden">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
           <Link href={`/c/${slug}`} className="flex items-center gap-3 text-lg font-semibold">
             {clinic.branding?.logo_url?.startsWith("https://") && (

@@ -155,6 +155,74 @@ await admin.from("clinics").update({ settings: demo.settings }).eq("id", demo.id
 const unenroll = await nurse.auth.mfa.unenroll({ factorId: enrolled.data.id });
 expect("a user can turn 2FA off again (from a session that used the code)", !unenroll.error);
 
+console.log("Medical records");
+const recPatient = demoPatientRec;
+const demoNurse = await as("nurse@demo.test");
+expect("a doctor can read visit notes", (await rows(demoDoctor.from("visit_notes").select().eq("patient_id", recPatient.id))).length > 0);
+expect("a nurse can read visit notes", (await rows(demoNurse.from("visit_notes").select().eq("patient_id", recPatient.id))).length > 0);
+expect("a receptionist cannot read visit notes", (await rows(demoReception.from("visit_notes").select())).length === 0);
+expect("an accountant cannot read medical history", (await rows(demoAccountant.from("medical_histories").select())).length === 0);
+expect("a receptionist cannot read prescriptions", (await rows(demoReception.from("prescriptions").select())).length === 0);
+expect("Sunrise's owner cannot read Demo's notes", (await rows(sunriseOwner.from("visit_notes").select().eq("clinic_id", demo.id))).length === 0);
+expect("a patient can read their own prescriptions", (await rows(demoPatient.from("prescriptions").select())).length > 0);
+expect("a patient can read their own history", (await rows(demoPatient.from("medical_histories").select())).length === 1);
+expect("a patient cannot read visit notes", (await rows(demoPatient.from("visit_notes").select())).length === 0);
+const doctorUser = (await demoDoctor.auth.getUser()).data.user;
+const nurseUser = (await demoNurse.auth.getUser()).data.user;
+const newNote = await demoNurse.from("visit_notes").insert({ clinic_id: demo.id, patient_id: recPatient.id, author_id: nurseUser.id, findings: "BP 120/80" }).select().single();
+expect("a nurse can add a visit note", !newNote.error);
+const fakeAuthor = await demoNurse.from("visit_notes").insert({ clinic_id: demo.id, patient_id: recPatient.id, author_id: doctorUser.id, findings: "signed as someone else" });
+expect("nobody can write a note in someone else's name", !!fakeAuthor.error);
+const editNote = await demoDoctor.from("visit_notes").update({ diagnosis: "changed" }).eq("id", newNote.data.id).select();
+expect("visit notes cannot be edited", !!editNote.error || (editNote.data ?? []).length === 0);
+const delNote = await demoOwner.from("visit_notes").delete().eq("id", newNote.data.id).select();
+expect("visit notes cannot be deleted", !!delNote.error || (delNote.data ?? []).length === 0);
+const nurseRx = await demoNurse.from("prescriptions").insert({ clinic_id: demo.id, patient_id: recPatient.id, prescribed_by: nurseUser.id, medication: "X" });
+expect("a nurse cannot write prescriptions", !!nurseRx.error);
+const doctorRx = await demoDoctor.from("prescriptions").insert({ clinic_id: demo.id, patient_id: recPatient.id, prescribed_by: doctorUser.id, medication: "Ibuprofen", dosage: "400 mg" });
+expect("a doctor can write prescriptions", !doctorRx.error);
+const sunrisePatientId = (await rows(sunriseOwner.from("patients").select("id").limit(1)))[0].id;
+const crossRx = await demoDoctor.from("prescriptions").insert({ clinic_id: demo.id, patient_id: sunrisePatientId, prescribed_by: doctorUser.id, medication: "X" });
+expect("a prescription cannot point at another clinic's patient", !!crossRx.error);
+
+console.log("Billing");
+const accUser = (await demoAccountant.auth.getUser()).data.user;
+expect("a doctor cannot see invoices", (await rows(demoDoctor.from("invoices").select())).length === 0);
+expect("the accountant sees invoices", (await rows(demoAccountant.from("invoices").select())).length > 0);
+expect("Sunrise's accountant sees only Sunrise invoices",
+  (await rows((await as("accountant@sunrise.test")).from("invoices").select("clinic_id"))).every((i) => i.clinic_id === sunrise.id));
+const inv = await demoAccountant.from("invoices").insert({ clinic_id: demo.id, patient_id: recPatient.id }).select().single();
+expect("the accountant can create an invoice", !inv.error);
+expect("a patient cannot see a draft invoice", (await rows(demoPatient.from("invoices").select().eq("id", inv.data.id))).length === 0);
+const emptyIssue = await demoAccountant.from("invoices").update({ status: "issued" }).eq("id", inv.data.id);
+expect("an empty invoice cannot be issued", !!emptyIssue.error);
+await demoAccountant.from("invoice_items").insert({ invoice_id: inv.data.id, clinic_id: demo.id, description: "Consultation", quantity: 1, unit_price: 300 });
+const issued = await demoAccountant.from("invoices").update({ status: "issued" }).eq("id", inv.data.id).select().single();
+expect("issuing gives the invoice a number", !issued.error && issued.data.number > 0);
+const lateItem = await demoAccountant.from("invoice_items").insert({ invoice_id: inv.data.id, clinic_id: demo.id, description: "Extra", quantity: 1, unit_price: 50 });
+expect("an issued invoice's lines cannot be changed", !!lateItem.error);
+const reDraft = await demoAccountant.from("invoices").update({ status: "draft" }).eq("id", inv.data.id);
+expect("an issued invoice cannot go back to draft", !!reDraft.error);
+expect("the patient can see their issued invoice", (await rows(demoPatient.from("invoices").select().eq("id", inv.data.id))).length === 1);
+const overpay = await demoReception.from("payments").insert({ invoice_id: inv.data.id, clinic_id: demo.id, amount: 301, received_by: (await demoReception.auth.getUser()).data.user.id });
+expect("a payment above the amount owed is refused", !!overpay.error);
+const pay = await demoReception.from("payments").insert({ invoice_id: inv.data.id, clinic_id: demo.id, amount: 300, method: "card", received_by: (await demoReception.auth.getUser()).data.user.id });
+expect("the receptionist can take a payment", !pay.error);
+const totalsRow = (await rows(demoAccountant.from("invoice_totals").select().eq("invoice_id", inv.data.id)))[0];
+expect("the invoice shows as fully paid", Number(totalsRow?.total) === 300 && Number(totalsRow?.paid) === 300);
+const voidPaid = await demoAccountant.from("invoices").update({ status: "void" }).eq("id", inv.data.id);
+expect("a paid invoice cannot be voided", !!voidPaid.error);
+const nursePay = await demoNurse.from("payments").insert({ invoice_id: inv.data.id, clinic_id: demo.id, amount: 1, received_by: nurseUser.id });
+expect("a nurse cannot take payments", !!nursePay.error);
+const delInv = await demoOwner.from("invoices").delete().eq("id", inv.data.id).select();
+expect("invoices cannot be deleted", !!delInv.error || (delInv.data ?? []).length === 0);
+const recepPrice = await demoReception.from("services").insert({ clinic_id: demo.id, name: "Free stuff", price: 0 });
+expect("a receptionist cannot change the price list", !!recepPrice.error);
+const accPrice = await demoAccountant.from("services").insert({ clinic_id: demo.id, name: `Test service ${Date.now()}`, price: 10 }).select().single();
+expect("the accountant can add to the price list", !accPrice.error);
+if (accPrice.data) await demoAccountant.from("services").delete().eq("id", accPrice.data.id);
+void accUser;
+
 // The 6-digit code an authenticator app would show right now.
 function totp(base32) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

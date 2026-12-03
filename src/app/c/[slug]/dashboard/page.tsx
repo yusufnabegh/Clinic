@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { clinicTimeZone, FRONT_DESK, getClinic, getRole, getUser, type Clinic, type Role } from "@/lib/clinic";
+import { BILLING, CLINICAL, clinicCurrency, clinicTimeZone, formatMoney, FRONT_DESK, getClinic, getRole, getUser, type Clinic, type Role } from "@/lib/clinic";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, dayRange, formatDateTime, formatDay, formatTime, isValidDay, todayIn } from "@/lib/time";
-import { Button, Card, Notice, StatusBadge } from "@/components/ui";
+import { Button, Card, InvoiceState, Notice, StatusBadge } from "@/components/ui";
 import { setStatus } from "../actions";
 
 type Appointment = {
@@ -13,10 +13,10 @@ type Appointment = {
   status: string;
   reason: string | null;
   doctor: { id: string; display_name: string; user_id: string | null } | null;
-  patient: { full_name: string; phone: string | null } | null;
+  patient: { id: string; full_name: string; phone: string | null } | null;
 };
 
-const SELECT = "id, starts_at, ends_at, status, reason, doctor:doctors(id, display_name, user_id), patient:patients(full_name, phone)";
+const SELECT = "id, starts_at, ends_at, status, reason, doctor:doctors(id, display_name, user_id), patient:patients(id, full_name, phone)";
 
 // One page, different view per role.
 export default async function Dashboard({ params, searchParams }: PageProps<"/c/[slug]/dashboard">) {
@@ -48,7 +48,16 @@ async function PatientView({ clinic }: { clinic: Clinic }) {
     .gte("ends_at", new Date().toISOString()).order("starts_at");
   const upcoming = (data ?? []) as unknown as Appointment[];
 
+  const [{ data: rxs }, { data: invs }] = await Promise.all([
+    supabase.from("prescriptions").select("id, created_at, medication, dosage, frequency, duration").order("created_at", { ascending: false }).limit(10),
+    supabase.from("invoices").select("id, number, status, issued_at").neq("status", "draft").order("issued_at", { ascending: false }).limit(10),
+  ]);
+  const { data: totals } = invs?.length ? await supabase.from("invoice_totals").select("invoice_id, total, paid").in("invoice_id", invs.map((i) => i.id)) : { data: [] };
+  const totalOf = new Map((totals ?? []).map((t) => [t.invoice_id, t]));
+  const currency = clinicCurrency(clinic);
+
   return (
+    <>
     <Card
       title="My upcoming appointments"
       action={<Link href={`/c/${clinic.slug}/book`} className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white">Book appointment</Link>}
@@ -79,6 +88,36 @@ async function PatientView({ clinic }: { clinic: Clinic }) {
         </ul>
       )}
     </Card>
+    <div className="grid gap-6 md:grid-cols-2">
+      <Card title="My prescriptions">
+        <ul className="divide-y divide-slate-100 text-sm">
+          {(rxs ?? []).map((r) => (
+            <li key={r.id} className="flex justify-between gap-3 py-2">
+              <span><b>{r.medication}</b> {r.dosage}<span className="block text-xs text-slate-500">{[r.frequency, r.duration].filter(Boolean).join(" · ")} · {formatDateTime(r.created_at, tz)}</span></span>
+              <Link href={`/c/${clinic.slug}/prescriptions/${r.id}`} className="shrink-0 underline">View</Link>
+            </li>
+          ))}
+          {!rxs?.length && <li className="py-2 text-slate-500">None yet.</li>}
+        </ul>
+      </Card>
+      <Card title="My invoices">
+        <ul className="divide-y divide-slate-100 text-sm">
+          {(invs ?? []).map((i) => {
+            const t = totalOf.get(i.id);
+            return (
+              <li key={i.id}>
+                <Link href={`/c/${clinic.slug}/billing/${i.id}`} className="flex justify-between gap-3 py-2 hover:bg-slate-50">
+                  <span>Invoice #{i.number}</span>
+                  <span>{formatMoney(t?.total ?? 0, currency)} · <InvoiceState status={i.status} total={t?.total ?? 0} paid={t?.paid ?? 0} /></span>
+                </Link>
+              </li>
+            );
+          })}
+          {!invs?.length && <li className="py-2 text-slate-500">None yet.</li>}
+        </ul>
+      </Card>
+    </div>
+    </>
   );
 }
 
@@ -121,7 +160,9 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
               {mine ? "Whole clinic" : "Only mine"}
             </Link>
           )}
-          {canManage && <Link className="rounded-md bg-brand px-3 py-2 font-medium text-white" href={`/c/${clinic.slug}/book?date=${day}`}>New appointment</Link>}
+          {canManage && !isDoctor && <Link className="rounded-md bg-brand px-3 py-2 font-medium text-white" href={`/c/${clinic.slug}/book?date=${day}`}>New appointment</Link>}
+          <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/patients`}>Patients</Link>
+          {BILLING.includes(role) && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/billing`}>Billing</Link>}
           {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/team`}>Team</Link>}
           {role === "owner" && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/settings`}>Settings</Link>}
           {isDoctor && <Link className="rounded-md border border-slate-300 bg-white px-3 py-2" href={`/c/${clinic.slug}/settings/doctors/mine`}>My working hours</Link>}
@@ -132,7 +173,7 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
         <Card title="Day summary">
           <p className="text-sm text-slate-600">
             {appts.length} appointments · {counts.completed ?? 0} completed · {counts.cancelled ?? 0} cancelled · {counts.no_show ?? 0} no-shows.
-            Invoices and payments will be added in a later step.
+            Invoices and payments are on the <Link className="underline" href={`/c/${clinic.slug}/billing`}>Billing</Link> page.
           </p>
         </Card>
       )}
@@ -147,7 +188,7 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
                 <div className="flex items-center gap-4">
                   <span className="w-24 font-mono text-sm">{formatTime(a.starts_at, tz)}–{formatTime(a.ends_at, tz)}</span>
                   <div>
-                    <p className="font-medium">{a.patient?.full_name}</p>
+                    <Link href={`/c/${clinic.slug}/patients/${a.patient?.id}`} className="font-medium hover:underline">{a.patient?.full_name}</Link>
                     <p className="text-sm text-slate-600">
                       {a.doctor?.display_name}
                       {a.patient?.phone && ` · ${a.patient.phone}`}
@@ -157,7 +198,13 @@ async function StaffView({ clinic, role, userId, day, mine }: { clinic: Clinic; 
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={a.status} />
-                  {canManage && (NEXT_STEPS[a.status] ?? []).map((s) => (
+                  {CLINICAL.includes(role) && ["checked_in", "completed"].includes(a.status) && (
+                    <Link href={`/c/${clinic.slug}/patients/${a.patient?.id}?appointment=${a.id}#notes`} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-sm">Notes</Link>
+                  )}
+                  {BILLING.includes(role) && a.status === "completed" && (
+                    <Link href={`/c/${clinic.slug}/billing/new?patient=${a.patient?.id}&appointment=${a.id}`} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-sm">Invoice</Link>
+                  )}
+                  {canManage && (NEXT_STEPS[a.status] ?? []).filter((s) => !isDoctor || s.status === "completed").map((s) => (
                     <form key={s.status} action={setStatus.bind(null, clinic.slug)}>
                       <input type="hidden" name="appointment" value={a.id} />
                       <input type="hidden" name="status" value={s.status} />

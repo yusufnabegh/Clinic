@@ -3,14 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { safeNext } from "@/lib/redirect";
+import { safeNext, withMessage } from "@/lib/redirect";
 
 // Server Actions for one clinic. Every permission check also happens inside
 // the database (RLS and the SQL functions), so these cannot be bypassed.
 
 function go(path: string, kind: "ok" | "error", message: string): never {
-  const sep = path.includes("?") ? "&" : "?";
-  redirect(`${path}${sep}${kind}=${encodeURIComponent(message)}`);
+  redirect(withMessage(path, kind, message));
 }
 
 function friendly(message: string) {

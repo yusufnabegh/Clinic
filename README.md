@@ -84,6 +84,9 @@ Things to try:
 - Sign in as the **patient**, book an appointment, then cancel it.
 - Sign in as the **receptionist**, book for a walk-in patient, then check them in.
 - Sign in as the **doctor** to see "My schedule", or switch to the whole clinic.
+- Sign in as the **doctor**, open **Patients** → *Demo Clinic Patient*: read the history, add a visit note and a prescription, and print it.
+- Sign in as the **accountant**, open **Billing**: create an invoice, issue it, record a part payment and print it.
+- Sign in as the **patient** again to see your prescriptions and invoices.
 - Sign in as the **owner** and open **Team** to give someone a role.
 - As the **owner**, open **Settings**: change the clinic's name, colour and logo, add a doctor, or change a doctor's working hours.
 - Click **Security** (top right) and turn on **two-factor sign-in** with an authenticator app on your phone. Sign out and in again: you'll be asked for the 6-digit code.
@@ -101,7 +104,7 @@ Things to try:
 | `npm run db:reset` | Wipe the local database and rebuild it from `supabase/migrations` (then run `npm run seed` again) |
 | `npm run setup:env` | Write `.env.local` with the local database's keys |
 | `npm run seed` | Add the demo data again (safe to repeat) |
-| `npm run test:security` | Run the 44 security checks against your local database |
+| `npm run test:security` | Run the 78 security checks against your local database |
 | `npm run lint` / `npm run typecheck` | Check the code for mistakes |
 
 Supabase also runs a local email inbox at <http://127.0.0.1:54324>, where you
@@ -146,10 +149,11 @@ A person can belong to several clinics, with one role in each
 
 | Role | Can do |
 | --- | --- |
-| Owner | Everything in their clinic, manage the team, read the audit log, change branding |
-| Doctor | See the schedule (own or whole clinic), book and update appointments, set own working hours |
-| Receptionist, Nurse | See the schedule, add patients, book and update appointments |
-| Accountant | See the schedule and day summary (billing comes later) |
+| Owner | Everything in their clinic: team, settings, records, billing and the audit log |
+| Doctor | Own schedule, patient records and prescriptions, follow-up bookings, own working hours |
+| Receptionist | Schedule, patients, bookings, invoices and payments (no medical records) |
+| Nurse | Schedule, patients, bookings, medical history and visit notes (no prescriptions or billing) |
+| Accountant | See the schedule, manage invoices, payments and the price list |
 | Patient | See and cancel only their own appointments, book for themself |
 
 ### Booking
@@ -186,9 +190,34 @@ If someone loses their phone, remove their authenticator in the Supabase
 dashboard (Authentication → Users → the user → remove MFA factor), and they
 can set it up again.
 
+### Patient records
+
+Doctors, nurses and the owner open a patient from **Patients** (or by clicking a
+name in the schedule) to see and write:
+
+- **Medical history**: allergies (shown as a red warning), long-term conditions, regular medicines and more
+- **Visit notes**: complaint, findings, diagnosis and plan. Notes can't be edited or deleted; a correction is a new note, as medical records should work.
+- **Prescriptions**: only doctors and the owner can write them. Each one has a printable page.
+
+Receptionists and accountants can't see any of this. Patients see their own prescriptions on their home page.
+
+Doctors see their own schedule and patients. They don't book appointments for the
+clinic, but can book a **follow-up** from a patient's page.
+
+### Billing
+
+The owner, accountant and receptionist use **Billing**:
+
+- A **price list** (owner and accountant can change it)
+- **Invoices**: pick services from the price list or type extra lines, then issue. Issuing gives the invoice its number and locks it. A mistake is fixed by voiding it (only possible before any payment) and creating a new one.
+- **Payments** by cash, card, bank transfer, mobile wallet or insurance. Part payments are fine; paying more than is owed is refused.
+- This month's billed and collected totals, and what is still owed.
+
+Patients see their own issued invoices. The currency is set in **Settings**.
+
 ### Audit log
 
-Every change to appointments, patients, doctors and team members is recorded
+Every change to appointments, patients, doctors, team members, medical records, invoices and payments is recorded
 automatically in `audit_log` (who, what, when, before and after). Only the
 clinic owner can read it.
 
@@ -206,6 +235,9 @@ src/
       book/                  Booking flow
       team/                  Owner: team and roles
       settings/              Owner: branding, rules, doctors and working hours
+      patients/              Patient list and each patient's file (history, notes, prescriptions)
+      prescriptions/[id]/    Printable prescription
+      billing/               Invoices, payments and the price list
     mfa/                     Enter your 6-digit code when signing in
     account/security/        Turn two-factor sign-in on or off
       actions.ts             Server Actions (booking, status changes, team)
@@ -237,8 +269,8 @@ To put the database on a hosted Supabase project: create the project at
 This is the foundation. Planned next steps:
 
 - Logo upload (instead of a link)
-- Patient records and visit notes (extra protection for medical data)
-- Billing and payments for the accountant role
+- Attachments on patient files (X-rays, lab results)
+- Daily and monthly reports for the owner
 - SMS/WhatsApp appointment reminders
 - Arabic language and right-to-left layout
 - Each clinic on its own web address (e.g. `demo.yourapp.com`)

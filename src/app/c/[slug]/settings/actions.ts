@@ -2,14 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { withMessage } from "@/lib/redirect";
 import { createClient } from "@/lib/supabase/server";
-import { TIME_ZONES } from "@/lib/clinic";
+import { CURRENCIES, TIME_ZONES } from "@/lib/clinic";
 
 // Owner settings. The database checks that only the owner can make these
 // changes (and that a doctor can only change their own hours).
 
 function go(path: string, kind: "ok" | "error", message: string): never {
-  redirect(`${path}${path.includes("?") ? "&" : "?"}${kind}=${encodeURIComponent(message)}`);
+  redirect(withMessage(path, kind, message));
 }
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -26,13 +27,15 @@ export async function saveClinic(slug: string, formData: FormData) {
   if (!/^#[0-9a-fA-F]{6}$/.test(color)) go(back, "error", "Please choose a colour.");
   if (logo && !logo.startsWith("https://")) go(back, "error", "The logo link must start with https://");
   if (!TIME_ZONES.includes(timezone)) go(back, "error", "Please choose a time zone from the list.");
+  const currency = text(formData, "currency");
+  if (!CURRENCIES.includes(currency)) go(back, "error", "Please choose a currency from the list.");
 
   const { data, error } = await supabase
     .from("clinics")
     .update({
       name: text(formData, "name"),
       branding: { ...clinic.branding, primary_color: color, logo_url: logo || undefined },
-      settings: { ...clinic.settings, timezone, require_staff_2fa: formData.get("require_staff_2fa") === "on" },
+      settings: { ...clinic.settings, timezone, currency, require_staff_2fa: formData.get("require_staff_2fa") === "on" },
     })
     .eq("id", clinic.id)
     .select("id");
