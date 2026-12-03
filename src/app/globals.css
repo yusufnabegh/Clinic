@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+:root {
+  /* Each clinic overrides --brand with its own colour (see src/app/c/[slug]/layout.tsx). */
+  --brand: #0f766e;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+}
+
+body {
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", Arial, sans-serif;
+}

@@ -1,0 +1,201 @@
+# Clinic
+
+A web app for clinics: patients book appointments online, and the clinic team
+(owner, doctors, receptionists, nurses, accountants) manage the day's schedule.
+One installation serves many clinics. Each clinic gets its own branded pages
+(name, colour, logo) and can never see another clinic's data.
+
+| Patient view | Reception view |
+| --- | --- |
+| ![Patient](docs/screenshots/patient.png) | ![Reception](docs/screenshots/reception.png) |
+
+## What's inside
+
+| Part | What it is | Where |
+| --- | --- | --- |
+| Website | [Next.js](https://nextjs.org) 16 (React, TypeScript, Tailwind CSS) | `src/` |
+| Database, sign-in | [Supabase](https://supabase.com) (PostgreSQL + Auth) | `supabase/` |
+| Demo data | Two clinics with a login for every role | `scripts/seed.mjs` |
+| Security checks | Proves each role and clinic only sees its own data | `scripts/test-security.mjs` |
+
+## Run it on your laptop
+
+You need to install three free programs once:
+
+1. **Node.js** version 22 (LTS) or newer: <https://nodejs.org>
+2. **Docker Desktop**: <https://www.docker.com/products/docker-desktop> (it runs the database on your laptop). Open it and leave it running.
+3. **Git**: <https://git-scm.com/downloads>
+
+Then open a terminal (on Windows: "PowerShell"; on Mac: "Terminal") and run these commands one at a time.
+
+```bash
+# 1. Download the code and go into its folder
+git clone https://github.com/yusufnabegh/Clinic.git
+cd Clinic
+
+# 2. Install the app's building blocks (takes a minute or two)
+npm install
+
+# 3. Start the local database (the first time downloads ~2 GB, so be patient)
+npm run db:start
+```
+
+When step 3 finishes it prints some keys. Now create your settings file:
+
+```bash
+# 4. Copy the example settings file
+cp .env.example .env.local        # Windows PowerShell: copy .env.example .env.local
+```
+
+Open `.env.local` in any text editor and fill in the two empty lines with the
+values printed by step 3 (run `npm run db:status` to see them again):
+
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = the **Publishable** key (`sb_publishable_...`)
+- `SUPABASE_SECRET_KEY` = the **Secret** key (`sb_secret_...`)
+
+```bash
+# 5. Add the demo clinics, staff, patients and appointments
+npm run seed
+
+# 6. Start the website
+npm run dev
+```
+
+Open <http://localhost:3000> in your browser. 🎉
+
+### Demo logins
+
+Every demo account uses the password **`Password123!`**
+
+| Role | Demo Clinic (`/c/demo`) | Sunrise Clinic (`/c/sunrise`) |
+| --- | --- | --- |
+| Owner | `owner@demo.test` | `owner@sunrise.test` |
+| Doctor | `doctor@demo.test` | `doctor@sunrise.test` |
+| Receptionist | `receptionist@demo.test` | `receptionist@sunrise.test` |
+| Nurse | `nurse@demo.test` | `nurse@sunrise.test` |
+| Accountant | `accountant@demo.test` | `accountant@sunrise.test` |
+| Patient | `patient@demo.test` | `patient@sunrise.test` |
+
+Things to try:
+
+- Sign in as the **patient**, book an appointment, then cancel it.
+- Sign in as the **receptionist**, book for a walk-in patient, then check them in.
+- Sign in as the **doctor** to see "My schedule", or switch to the whole clinic.
+- Sign in as the **owner** and open **Team** to give someone a role.
+- Sign in as **owner@sunrise.test** and notice you can't see anything from Demo Clinic.
+- Create a brand new account on a clinic's page: you join it as a patient.
+
+### Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the website at <http://localhost:3000> (stop it with Ctrl + C) |
+| `npm run db:start` / `npm run db:stop` | Start or stop the local database |
+| `npm run db:reset` | Wipe the local database and rebuild it from `supabase/migrations` (then run `npm run seed` again) |
+| `npm run seed` | Add the demo data again (safe to repeat) |
+| `npm run test:security` | Run the 26 security checks against your local database |
+| `npm run lint` / `npm run typecheck` | Check the code for mistakes |
+
+Supabase also runs a local email inbox at <http://127.0.0.1:54324>, where you
+can read any emails the app would have sent.
+
+### If something goes wrong
+
+- **`npm run db:start` says it can't connect to Docker**: open Docker Desktop and wait until it says it's running, then try again.
+- **"port is already allocated"**: another copy is running. Run `npm run db:stop`, then `npm run db:start`.
+- **The website says "No clinics yet"**: run `npm run seed`.
+- **"Invalid API key" or sign-in fails**: re-check the two keys in `.env.local` against `npm run db:status`, then restart `npm run dev`.
+
+## How it works (in plain words)
+
+### Many clinics, one database
+
+Every row that belongs to a clinic (doctors, patients, appointments...) has a
+`clinic_id`. The database itself enforces the rules using **Row Level Security
+(RLS)**: before returning any row, PostgreSQL checks who is asking and whether
+they are a member of that row's clinic with the right role. So even if the
+website had a bug, one clinic still could not read another clinic's data.
+`npm run test:security` proves this with real logins.
+
+### Roles
+
+A person can belong to several clinics, with one role in each
+(table `clinic_members`).
+
+| Role | Can do |
+| --- | --- |
+| Owner | Everything in their clinic, manage the team, read the audit log, change branding |
+| Doctor | See the schedule (own or whole clinic), book and update appointments, set own working hours |
+| Receptionist, Nurse | See the schedule, add patients, book and update appointments |
+| Accountant | See the schedule and day summary (billing comes later) |
+| Patient | See and cancel only their own appointments, book for themself |
+
+### Booking
+
+Each doctor has weekly working hours (`doctor_availability`) and a slot length.
+The database function `available_slots` lists free times, and `book_appointment`
+checks the time is still free and that the person is allowed to book for that
+patient. A database rule (`no_double_booking`) makes double-booking a doctor
+impossible, even if two people click at the same moment.
+
+### Customizing a clinic
+
+Each clinic row has two settings fields, so no code changes are needed per clinic:
+
+- `branding`: `{ "primary_color": "#0f766e", "logo_url": "https://..." }`
+- `settings`: `{ "timezone": "Africa/Cairo" }`
+
+### Audit log
+
+Every change to appointments, patients, doctors and team members is recorded
+automatically in `audit_log` (who, what, when, before and after). Only the
+clinic owner can read it.
+
+## Project layout
+
+```
+src/
+  app/
+    page.tsx                 Home: choose a clinic
+    login/, signup/          Sign in and create account
+    dashboard/               "My clinics" after sign-in
+    c/[slug]/                One clinic's branded pages
+      page.tsx               Public front page / register as patient
+      dashboard/             Role-based home (patient or staff view)
+      book/                  Booking flow
+      team/                  Owner: team and roles
+      actions.ts             Server Actions (booking, status changes, team)
+  lib/                       Supabase client, clinic/role helpers, time zone helpers
+  proxy.ts                   Keeps the sign-in session fresh on every request
+supabase/
+  migrations/                The database: tables, security rules, functions
+  config.jsonc               Local Supabase settings
+scripts/
+  seed.mjs                   Demo data
+  test-security.mjs          Security checks
+```
+
+## Environments: demo, training and production
+
+The plan is three separate Supabase projects (each with its own database) and
+three deployments of this same code, each with its own `.env` values:
+
+- **Demo**: filled with `npm run seed`-style fake data, for showing clinics what the app does.
+- **Training**: a copy where a clinic's staff can practise without touching real patients.
+- **Production**: real clinics and real patient data. Never run the seed script here (it refuses unless you add `--allow-remote`).
+
+To put the database on a hosted Supabase project: create the project at
+<https://supabase.com/dashboard>, then run `npx supabase link` and
+`npx supabase db push` to apply everything in `supabase/migrations`.
+
+## What's next
+
+This is the foundation. Planned next steps:
+
+- Two-factor sign-in (Supabase MFA) for staff, required for owners and doctors
+- Owner settings page for branding, working hours and doctors
+- Patient records and visit notes (extra protection for medical data)
+- Billing and payments for the accountant role
+- SMS/WhatsApp appointment reminders
+- Arabic language and right-to-left layout
+- Each clinic on its own web address (e.g. `demo.yourapp.com`)
